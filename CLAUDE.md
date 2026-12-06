@@ -2,7 +2,7 @@
 
 ## 概要
 Raspberry Pi 5（＋Arduino I/O）で、人物検知・音声対話（チャットボット）・現金/QR決済・商品管理を備えた卓上自動販売機を製作する。
-計画の正本は `docs/project_plan.md`。オーナー（ユーザー）が意思決定者。
+計画の正本は `docs/project_plan.md`。**現在は検証機フェーズ**（Pi 4B 単体・100円硬貨のみ・予算2万円・QR後回し）で、計画は `docs/phase1_prototype_plan.md`。オーナー（ユーザー）が意思決定者。
 
 ## エージェント
 `.claude/agents/` に定義。役割は計画書 §2 を参照。
