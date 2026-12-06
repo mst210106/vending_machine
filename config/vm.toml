@@ -52,9 +52,11 @@ timeout_s = 10.0
 max_history_turns = 6
 # 認証は .env の ANTHROPIC_API_KEY（または ant auth login）
 
-[stt]                        # 音声認識（クラウド）
-engine = "whisper_api"       # "whisper_api"（/v1/audio/transcriptions 互換）| "none"
-base_url = "https://api.openai.com/v1"  # 事業者は要判断（docs/decisions.md D14）。ローカル whisper.cpp サーバも可
-model = "whisper-1"
-api_key_env = "STT_API_KEY"  # .env に設定。未設定なら音声入力は無効
+[stt]                        # 音声認識（クラウド）— D14 決定：Google Cloud Speech-to-Text
+engine = "google"            # "google" | "whisper_api"（/v1/audio/transcriptions 互換。ローカル whisper.cpp も可）| "none"
+language_code = "ja-JP"
+model = ""                   # 空なら既定モデル。短い発話向けに "latest_short" なども指定可（日本語対応は要確認）
+phrases = ["おすすめ", "いくら", "おつり"]  # 認識ヒント。商品名・キーワードは起動時に products.json から自動で追加
+api_key_env = "GOOGLE_STT_API_KEY"  # .env に設定。未設定なら音声入力は無効
+# endpoint = "https://speech.googleapis.com/v1/speech:recognize"  # 既定値
 device = "default"           # 録音デバイス（arecord -L で確認。例: "plughw:CARD=Camera,DEV=0"）

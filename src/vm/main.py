@@ -62,19 +62,55 @@ def make_responder(cfg: dict) -> Responder:
     return RuleBasedResponder()
 
 
+def catalog_phrases(products: list[dict]) -> list[str]:
+    """商品名とキーワードを音声認識のヒントにする（重複なし・順序保持）."""
+    out: list[str] = []
+    for p in products:
+        for w in [p.get("name", ""), *p.get("keywords", [])]:
+            w = str(w).strip()
+            if w and w not in out:
+                out.append(w)
+    return out
+
+
+def make_recognizer(s: dict, extra_phrases: list[str] | None = None) -> Any:
+    """``[stt]`` 設定から音声認識を作る。使えない（未設定・キーなし）なら None."""
+    engine = s.get("engine", "none")
+    if engine == "google":
+        key_env = s.get("api_key_env", "GOOGLE_STT_API_KEY")
+        endpoint = s.get("endpoint", "")
+        local = "localhost" in endpoint or "127.0.0.1" in endpoint
+        if not os.environ.get(key_env) and not local:
+            log.warning("%s が未設定のため、音声入力は無効です", key_env)
+            return None
+        from .voice.stt import GoogleSpeechRecognizer
+
+        kw = {"endpoint": endpoint} if endpoint else {}
+        return GoogleSpeechRecognizer(
+            api_key_env=key_env, language_code=s.get("language_code", "ja-JP"), model=s.get("model", ""),
+            phrases=[*s.get("phrases", []), *(extra_phrases or [])] or None, **kw,
+        )
+    if engine == "whisper_api":
+        key_env = s.get("api_key_env", "STT_API_KEY")
+        base = s.get("base_url", "")
+        if not os.environ.get(key_env) and "localhost" not in base and "127.0.0.1" not in base:
+            log.warning("%s が未設定のため、音声入力は無効です", key_env)
+            return None
+        from .voice.stt import WhisperApiRecognizer
+
+        return WhisperApiRecognizer(base, s.get("model", "whisper-1"), key_env)
+    return None
+
+
 def start_mic(cfg: dict, loop: EventLoop, app: Any) -> Any:
     s = cfg.get("stt", {})
-    if s.get("engine", "none") != "whisper_api":
-        return None
-    key_env = s.get("api_key_env", "STT_API_KEY")
-    if not os.environ.get(key_env) and "localhost" not in s.get("base_url", "") and "127.0.0.1" not in s.get("base_url", ""):
-        log.warning("%s が未設定のため、音声入力は無効です", key_env)
+    recognizer = make_recognizer(s, catalog_phrases(app.catalog.products()))
+    if recognizer is None:
         return None
     from .voice.mic import MicListener
-    from .voice.stt import WhisperApiRecognizer
 
     mic = MicListener(
-        loop, WhisperApiRecognizer(s["base_url"], s.get("model", "whisper-1"), key_env),
+        loop, recognizer,
         on_text=app.voice.heard, is_listening=lambda: app.voice.listening, is_speaking=app.voice.is_speaking,
         device=s.get("device", "default"),
     )

@@ -6,7 +6,10 @@ import threading
 from array import array
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-from vm.voice.stt import WhisperApiRecognizer
+import base64
+
+from vm.main import catalog_phrases, make_recognizer
+from vm.voice.stt import GoogleSpeechRecognizer, WhisperApiRecognizer
 from vm.voice.vad import UtteranceSegmenter, rms, to_wav
 
 RATE = 16000
@@ -101,3 +104,65 @@ def test_whisper_api_request(monkeypatch):
     assert b'name="model"\r\n\r\nwhisper-1' in seen["body"]
     assert b'name="language"\r\n\r\nja' in seen["body"]
     assert b"RIFF" in seen["body"]
+
+
+def test_google_stt_request(monkeypatch):
+    seen = {}
+
+    class H(BaseHTTPRequestHandler):
+        def do_POST(self):
+            seen["path"] = self.path
+            seen["key"] = self.headers.get("X-Goog-Api-Key")
+            seen["body"] = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            body = json.dumps({"results": [
+                {"alternatives": [{"transcript": "ガムを", "confidence": 0.9}, {"transcript": "神を"}]},
+                {"alternatives": [{"transcript": "ください"}]},
+            ]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.handle_request, daemon=True).start()
+    monkeypatch.setenv("TEST_G_KEY", "g456")
+    pcm = b"\x01\x00" * 1600
+    rec = GoogleSpeechRecognizer(
+        api_key_env="TEST_G_KEY", endpoint=f"http://127.0.0.1:{srv.server_address[1]}/v1/speech:recognize",
+        phrases=["ガムボール"],
+    )
+    text = rec.transcribe(to_wav(pcm))
+    srv.server_close()
+    assert text == "ガムをください"
+    assert seen["path"] == "/v1/speech:recognize"  # キーは URL に載せない
+    assert seen["key"] == "g456"
+    cfg = seen["body"]["config"]
+    assert cfg["encoding"] == "LINEAR16" and cfg["sampleRateHertz"] == 16000 and cfg["languageCode"] == "ja-JP"
+    assert "model" not in cfg
+    assert cfg["speechContexts"] == [{"phrases": ["ガムボール"]}]
+    assert base64.b64decode(seen["body"]["audio"]["content"]) == pcm  # WAV ヘッダは外して送る
+
+
+def test_google_stt_build_request():
+    rec = GoogleSpeechRecognizer(api_key_env="NO_SUCH_KEY")
+    req = rec.build_request(to_wav(b"\x00\x00" * 160))
+    assert req["config"]["sampleRateHertz"] == 16000
+
+
+def test_make_recognizer_selects_engine(monkeypatch):
+    monkeypatch.delenv("GOOGLE_STT_API_KEY", raising=False)
+    assert make_recognizer({"engine": "google"}) is None  # キーなしなら音声入力は無効
+    monkeypatch.setenv("GOOGLE_STT_API_KEY", "x")
+    rec = make_recognizer({"engine": "google", "phrases": ["おすすめ"]}, ["ガムボール"])
+    assert isinstance(rec, GoogleSpeechRecognizer)
+    assert rec._config["speechContexts"] == [{"phrases": ["おすすめ", "ガムボール"]}]
+    assert make_recognizer({"engine": "none"}) is None
+
+
+def test_catalog_phrases():
+    prods = [{"name": "ガムボール", "keywords": ["ガム", "赤"]}, {"name": "ビー玉", "keywords": ["ガム"]}]
+    assert catalog_phrases(prods) == ["ガムボール", "ガム", "赤", "ビー玉"]

@@ -47,7 +47,14 @@ python3 -m vm.main --config config/vm.toml
 |---|---|
 | `VM_ADMIN_PASSWORD` | 管理画面のパスワード（12文字以上。未設定・弱い値なら管理画面は無効） |
 | `ANTHROPIC_API_KEY` | チャットボット（Claude）。`ant auth login` でも可。未設定ならキーワード応答で動く |
-| `STT_API_KEY` | 音声認識。未設定なら音声入力は無効（画面・ボタン・硬貨は動く） |
+| `GOOGLE_STT_API_KEY` | 音声認識（Google Cloud Speech-to-Text）。未設定なら音声入力は無効（画面・ボタン・硬貨は動く） |
+| `STT_API_KEY` | `[stt] engine = "whisper_api"` に切り替えた場合だけ使う |
+
+#### Google Cloud Speech-to-Text の API キーを作る
+1. Google Cloud コンソールでプロジェクトを作り、課金を有効にして **Cloud Speech-to-Text API** を有効化する。
+2. 「API とサービス」→「認証情報」で API キーを作成し、**API の制限で Speech-to-Text だけ**を許可する。
+3. `.env` に `GOOGLE_STT_API_KEY=...` を書く。予算アラートも設定しておく。
+4. データロギング（音声の提供）には**参加しない**（既定のまま）。
 
 - 商品登録: `config/products.json`（価格は税込・100円単位）
 - 配線・設定: `config/vm.toml`（GPIO 番号、サーボのチャンネル、タイムアウト等）
@@ -63,7 +70,7 @@ python3 -m vm.main --config config/vm.toml
 | catalog（商品登録・在庫） | ✅ 実装・テスト済み |
 | ui（物理ボタン） | ✅ 実装・テスト済み |
 | vision（人物検知） | ✅ 枠組み＋OpenCV HOG 実装（実機未検証） |
-| voice（音声合成・音声認識） | ✅ Open JTalk、マイク入力＋発話区間検出＋クラウド音声認識（実機未検証） |
+| voice（音声合成・音声認識） | ✅ Open JTalk、マイク入力＋発話区間検出＋Google Cloud Speech-to-Text（実機・実キー未検証） |
 | dialog（チャットボット） | ✅ Claude（構造化出力・失敗時はキーワード応答へ自動切替）＋キーワード応答 |
 | タブレット表示・管理Web | ✅ 実装・テスト済み（商品画像の登録、在庫・釣銭・異常解除・売上） |
 | QR決済 | ⬜ インタフェースのみ（後回し） |
