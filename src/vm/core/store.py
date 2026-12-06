@@ -52,6 +52,15 @@ class CoreStore:
     def sales(self) -> list[tuple]:
         return self._db.execute("SELECT ts, txn, slot, price FROM sales ORDER BY id").fetchall()
 
+    def stats(self, recent: int = 5) -> dict[str, Any]:
+        count, total = self._db.execute("SELECT COUNT(*), COALESCE(SUM(price), 0) FROM sales").fetchone()
+        by_slot = {str(slot): n for slot, n in self._db.execute("SELECT slot, COUNT(*) FROM sales GROUP BY slot")}
+        rows = self._db.execute("SELECT ts, slot, price FROM sales ORDER BY id DESC LIMIT ?", (recent,)).fetchall()
+        return {
+            "sales_count": count, "sales_total": total, "by_slot": by_slot,
+            "recent": [{"ts": ts, "slot": slot, "price": price} for ts, slot, price in rows],
+        }
+
     def events(self, kind: str | None = None) -> list[tuple]:
         if kind:
             return self._db.execute("SELECT ts, kind, detail FROM events WHERE kind=? ORDER BY id", (kind,)).fetchall()

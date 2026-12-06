@@ -22,10 +22,32 @@ PYTHONPATH=src python3 -m vm.sim scenarios/failures.txt  # 異常系シナリオ
 # テスト
 python3 -m pytest -q
 
+# 実機なしで Web 画面まで動かす（モック）
+cp .env.example .env            # VM_ADMIN_PASSWORD などを設定
+PYTHONPATH=src python3 -m vm.main --hal mock
+#   http://localhost:8080/dev    開発用操作パネル（人が来る・硬貨・ボタン・発話）
+#   http://localhost:8080/       タブレット表示
+#   http://localhost:8080/admin  管理画面（ユーザー名 admin）
+
 # 実機（Raspberry Pi 4B）
-pip install -e '.[rpi]'
+pip install -e '.[rpi,llm]'
+sudo apt install open-jtalk open-jtalk-mecab-naist-jdic hts-voice-nitech-jp-atr503-m001 alsa-utils
 python3 -m vm.main --config config/vm.toml
 ```
+
+### タブレット（Android）の設定
+1. Pi とタブレットを同じ Wi-Fi に接続し、Chrome で `http://<PiのIPアドレス>:8080/` を開く。
+2. メニュー →「ホーム画面に追加」で全画面表示のアプリとして使える（画面をタップしても全画面になる）。
+3. 画面が消えないよう、タブレットの設定でスリープを「しない」（または最長）にする。
+
+> ⚠️ Web 画面は暗号化なし（HTTP）です。**信頼できる家庭内 LAN だけで使い**、公衆・共用 Wi-Fi やインターネットには公開しないでください。
+
+### API キー（`.env`、Git には入れない）
+| 変数 | 用途 |
+|---|---|
+| `VM_ADMIN_PASSWORD` | 管理画面のパスワード（12文字以上。未設定・弱い値なら管理画面は無効） |
+| `ANTHROPIC_API_KEY` | チャットボット（Claude）。`ant auth login` でも可。未設定ならキーワード応答で動く |
+| `STT_API_KEY` | 音声認識。未設定なら音声入力は無効（画面・ボタン・硬貨は動く） |
 
 - 商品登録: `config/products.json`（価格は税込・100円単位）
 - 配線・設定: `config/vm.toml`（GPIO 番号、サーボのチャンネル、タイムアウト等）
@@ -41,7 +63,7 @@ python3 -m vm.main --config config/vm.toml
 | catalog（商品登録・在庫） | ✅ 実装・テスト済み |
 | ui（物理ボタン） | ✅ 実装・テスト済み |
 | vision（人物検知） | ✅ 枠組み＋OpenCV HOG 実装（実機未検証） |
-| voice（音声合成） | ✅ Open JTalk 実装（実機未検証）／音声認識は未実装 |
-| dialog（チャットボット） | ✅ ルールベース応答／LLM 連携は未実装 |
-| タブレット表示・管理Web | ⬜ 未実装 |
+| voice（音声合成・音声認識） | ✅ Open JTalk、マイク入力＋発話区間検出＋クラウド音声認識（実機未検証） |
+| dialog（チャットボット） | ✅ Claude（構造化出力・失敗時はキーワード応答へ自動切替）＋キーワード応答 |
+| タブレット表示・管理Web | ✅ 実装・テスト済み（商品画像の登録、在庫・釣銭・異常解除・売上） |
 | QR決済 | ⬜ インタフェースのみ（後回し） |

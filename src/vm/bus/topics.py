@@ -25,11 +25,13 @@ DISPENSE_RESULT = "vm/dispenser/result"
 # catalog: 商品マスタ
 PRODUCTS = "vm/catalog/products"
 CATALOG_SET_STOCK = "vm/catalog/cmd/set_stock"
+CATALOG_UPSERT = "vm/catalog/cmd/upsert"
 
 # core: 取引
 CORE_STATE = "vm/core/state"
 SOLD = "vm/core/sold"
 CORE_RESET = "vm/core/cmd/reset"
+CORE_STATS = "vm/core/stats"
 
 # voice: 音声
 SAY = "vm/voice/cmd/say"

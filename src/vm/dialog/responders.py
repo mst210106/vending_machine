@@ -31,6 +31,10 @@ class Responder(ABC):
     @abstractmethod
     def respond(self, text: str, ctx: DialogContext) -> Reply: ...
 
+    def reset(self) -> None:
+        """接客が終わったときに会話の記憶を消す。"""
+        return None
+
 
 def _norm(s: str) -> str:
     return re.sub(r"[\s　、。！？!?]", "", s)

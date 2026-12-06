@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>管理画面 - AI自動販売機</title>
+<style>
+  :root { --bg: #f6f7f9; --panel: #fff; --ink: #0f172a; --muted: #64748b; --line: #e2e8f0; --accent: #2563eb; --bad: #b91c1c; --ok: #15803d; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif; font-size: 16px; }
+  header { padding: 16px 24px; background: var(--ink); color: #fff; display: flex; justify-content: space-between; align-items: center; }
+  header a { color: #cbd5e1; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px; display: grid; gap: 20px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; }
+  h2 { margin: 0 0 12px; font-size: 18px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .product { border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 8px; }
+  .product img { width: 120px; height: 120px; object-fit: contain; background: #f1f5f9; border-radius: 10px; }
+  label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  input, textarea { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); }
+  textarea { min-height: 56px; resize: vertical; }
+  button { font: inherit; font-weight: 700; padding: 9px 16px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+  button.secondary { background: #fff; color: var(--accent); }
+  button.danger { background: var(--bad); border-color: var(--bad); }
+  .row { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
+  .kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+  .kv div { background: #f8fafc; border-radius: 10px; padding: 10px 12px; }
+  .kv b { display: block; font-size: 24px; }
+  .msg { min-height: 22px; font-weight: 600; }
+  .msg.ok { color: var(--ok); } .msg.err { color: var(--bad); }
+  table { border-collapse: collapse; width: 100%; } td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<header><strong>管理画面</strong><a href="/" target="_blank" rel="noopener">表示画面を開く</a></header>
+<main>
+  <section>
+    <h2>状態</h2>
+    <div class="kv" id="status"></div>
+    <div class="row" style="margin-top:12px">
+      <button class="secondary" id="reset">異常を解除（残高は保持）</button>
+      <button class="danger" id="reset-clear">異常を解除し残高を0にする（手で精算した後）</button>
+    </div>
+    <div class="msg" id="status-msg"></div>
+  </section>
+
+  <section>
+    <h2>商品の登録</h2>
+    <div class="grid" id="products"></div>
+  </section>
+
+  <section>
+    <h2>釣銭（返却チューブ）</h2>
+    <div class="row" id="cash"></div>
+    <div class="msg" id="cash-msg"></div>
+  </section>
+
+  <section>
+    <h2>売上</h2>
+    <div class="kv" id="stats"></div>
+    <table id="recent"></table>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const STATE_JA = { idle: "待機", session: "接客中", dispensing: "払出し中", paying_out: "返金・釣銭中", error: "異常（要対応）" };
+let snap = null;
+let editing = false;
+
+function el(tag, attrs = {}, text) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function msg(id, text, ok) { const m = $(id); m.textContent = text; m.className = "msg " + (ok ? "ok" : "err"); }
+
+async function post(path, body, contentType = "application/json") {
+  const res = await fetch("/api/admin/" + path, {
+    method: "POST",
+    headers: { "X-VM-Admin": "1", "Content-Type": contentType },
+    body: contentType === "application/json" ? JSON.stringify(body) : body,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "エラーが発生しました");
+  return data;
+}
+
+// スマホ・タブレットの写真は大きいので、送る前に 800px の JPEG に縮小する
+async function shrink(file) {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, 800 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  return await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.85));
+}
+
+function productForm(p) {
+  const box = el("div", { class: "product" });
+  const img = el("img", { alt: p.name });
+  if (p.image) img.src = "/images/" + encodeURIComponent(p.image);
+  let image = p.image || "";
+  const f = {
+    name: el("input", { value: p.name, maxlength: "20" }),
+    price: el("input", { type: "number", value: String(p.price), step: String(snap.price_unit), min: String(snap.price_unit) }),
+    stock: el("input", { type: "number", value: String(p.stock), min: "0", max: "999" }),
+    description: el("textarea", { maxlength: "80" }, p.description || ""),
+    keywords: el("input", { value: (p.keywords || []).join("、") }),
+    file: el("input", { type: "file", accept: "image/png,image/jpeg,image/webp" }),
+  };
+  const m = el("div", { class: "msg" });
+  const lab = (t, input) => { const l = el("label", {}, t); l.append(input); return l; };
+  f.file.addEventListener("change", async () => {
+    if (!f.file.files[0]) return;
+    try {
+      const blob = await shrink(f.file.files[0]);
+      const r = await post("image?slot=" + p.slot, blob, "image/jpeg");
+      image = r.image; img.src = "/images/" + encodeURIComponent(image);
+      m.textContent = "画像をアップロードしました。「保存」で確定します。"; m.className = "msg ok";
+    } catch (e) { m.textContent = e.message; m.className = "msg err"; }
+  });
+  const save = el("button", {}, "保存");
+  save.addEventListener("click", async () => {
+    try {
+      await post("product", {
+        slot: p.slot, id: p.id, name: f.name.value, price: Number(f.price.value), stock: Number(f.stock.value),
+        description: f.description.value, keywords: f.keywords.value, image,
+      });
+      m.textContent = "保存しました"; m.className = "msg ok"; editing = false;
+    } catch (e) { m.textContent = e.message; m.className = "msg err"; }
+  });
+  box.addEventListener("input", () => { editing = true; });
+  box.append(el("strong", {}, `スロット ${p.slot}`), img,
+    lab("画像（PNG・JPEG・WebP）", f.file), lab("商品名（20文字まで）", f.name), lab(`価格（税込・${snap.price_unit}円単位）`, f.price),
+    lab("在庫", f.stock), lab("説明（AIの案内に使います・80文字まで）", f.description),
+    lab("キーワード（音声で聞き取る別名・読点区切り）", f.keywords), save, m);
+  return box;
+}
+
+function render(s) {
+  snap = s;
+  const st = s.state;
+  $("status").replaceChildren(...[
+    ["状態", STATE_JA[st.state] || st.state], ["投入金額", st.balance + "円"],
+    ["人", st.person ? "いる" : "いない"], ["停止中のスロット", (st.unavailable || []).join(", ") || "なし"],
+  ].map(([k, v]) => { const d = el("div", {}, k); d.append(el("b", {}, v)); return d; }));
+
+  if (!editing) $("products").replaceChildren(...s.products.map(productForm));
+
+  const cash = $("cash");
+  if (!cash.contains(document.activeElement)) {
+    cash.replaceChildren();
+    for (const [d, n] of Object.entries(s.cash)) {
+      const input = el("input", { type: "number", min: "0", max: "500", value: String(n) });
+      const l = el("label", {}, `${d}円玉の枚数`); l.append(input);
+      const b = el("button", {}, "設定");
+      b.addEventListener("click", async () => {
+        try { await post("cash", { inventory: { ...s.cash, [d]: Number(input.value) } }); msg("cash-msg", "設定しました", true); }
+        catch (e) { msg("cash-msg", e.message, false); }
+      });
+      cash.append(l, b);
+    }
+  }
+
+  const stats = s.stats || {};
+  $("stats").replaceChildren(...[
+    ["販売数", (stats.sales_count || 0) + "個"], ["売上合計", (stats.sales_total || 0).toLocaleString("ja-JP") + "円"],
+    ...Object.entries(stats.by_slot || {}).map(([k, v]) => [`スロット${k}`, v + "個"]),
+  ].map(([k, v]) => { const d = el("div", {}, k); d.append(el("b", {}, v)); return d; }));
+  const t = $("recent");
+  t.replaceChildren(el("tr"));
+  t.firstChild.append(el("th", {}, "日時"), el("th", {}, "スロット"), el("th", {}, "金額"));
+  for (const r of stats.recent || []) {
+    const tr = el("tr");
+    tr.append(el("td", {}, r.ts.replace("T", " ")), el("td", {}, String(r.slot)), el("td", {}, r.price + "円"));
+    t.append(tr);
+  }
+}
+
+async function refresh() {
+  const res = await fetch("/api/admin/state", { cache: "no-store" });
+  if (res.ok) render(await res.json());
+}
+$("reset").addEventListener("click", async () => {
+  try { await post("reset", { clear_balance: false }); msg("status-msg", "解除しました", true); } catch (e) { msg("status-msg", e.message, false); }
+});
+$("reset-clear").addEventListener("click", async () => {
+  if (!confirm("残高を0にします。お客様への返金を手で済ませましたか？")) return;
+  try { await post("reset", { clear_balance: true }); msg("status-msg", "解除し、残高を0にしました", true); } catch (e) { msg("status-msg", e.message, false); }
+});
+refresh();
+new EventSource("/api/events").onmessage = () => refresh();
+</script>
+</body>
+</html>

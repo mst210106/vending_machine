@@ -53,7 +53,14 @@ class Simulator:
             self._tmp = tempfile.TemporaryDirectory(prefix="vm-sim-")
             state_dir = self._tmp.name
         cfg["state_dir"] = str(state_dir)
-        cfg["products"] = str(ROOT / cfg.get("products", "config/products.json")) if not Path(cfg.get("products", "")).is_absolute() else cfg["products"]
+        # 商品登録ファイルは状態フォルダへ複製して使う（シミュレータの登録変更でリポジトリを汚さない）
+        src = Path(cfg.get("products", "config/products.json"))
+        src = src if src.is_absolute() else ROOT / src
+        Path(state_dir).mkdir(parents=True, exist_ok=True)
+        dst = Path(state_dir) / "products.json"
+        if not dst.exists():
+            dst.write_bytes(src.read_bytes())
+        cfg["products"] = str(dst)
         self.cfg = cfg
         self.echo = echo
         self.hour = hour

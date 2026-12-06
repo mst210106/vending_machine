@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>開発用操作パネル（モック）</title>
+<style>
+  body { font-family: "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif; margin: 0; padding: 20px; background: #0f172a; color: #e2e8f0; }
+  h1 { font-size: 18px; margin: 0 0 4px; } p { color: #94a3b8; margin: 0 0 16px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  button { font: inherit; font-weight: 700; padding: 12px 18px; border-radius: 10px; border: 0; background: #334155; color: #fff; cursor: pointer; }
+  button.coin { background: #b45309; } button.sel { background: #2563eb; } button.ret { background: #b91c1c; }
+  input { font: inherit; padding: 10px; border-radius: 10px; border: 0; min-width: 280px; }
+  iframe { width: 100%; height: 720px; border: 0; border-radius: 14px; background: #fff; }
+</style>
+</head>
+<body>
+  <h1>開発用操作パネル（ハードウェアはモック）</h1>
+  <p>実機の代わりにここで操作します。下の表示はタブレット画面と同じです。</p>
+  <div class="row">
+    <button data-a="come">👤 人が来る</button>
+    <button data-a="leave">🚶 人が去る</button>
+    <button class="coin" data-a="coin">🪙 100円を入れる</button>
+    <button data-a="fake">偽硬貨を入れる</button>
+    <button class="sel" data-a="press" data-b="1">ボタン 1</button>
+    <button class="sel" data-a="press" data-b="2">ボタン 2</button>
+    <button class="sel" data-a="press" data-b="3">ボタン 3</button>
+    <button class="ret" data-a="press" data-b="return">返却ボタン</button>
+    <button data-a="jam" data-b="1">スロット1を詰まらせる</button>
+  </div>
+  <form class="row" id="say">
+    <input id="text" placeholder="お客様の発話（例: おすすめは？）">
+    <button>🎤 話す</button>
+  </form>
+  <iframe src="/" title="表示画面"></iframe>
+<script>
+"use strict";
+const send = (action, body = {}) => fetch("/api/dev/" + action, {
+  method: "POST", headers: { "X-VM-Admin": "1", "Content-Type": "application/json" }, body: JSON.stringify(body),
+});
+document.querySelectorAll("button[data-a]").forEach((b) => b.addEventListener("click", () => send(b.dataset.a, { button: b.dataset.b })));
+document.getElementById("say").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const t = document.getElementById("text");
+  if (t.value.trim()) send("say", { text: t.value.trim() });
+  t.value = "";
+});
+</script>
+</body>
+</html>

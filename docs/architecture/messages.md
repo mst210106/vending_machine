@@ -17,12 +17,17 @@
 | `vm/dispenser/result` | dispenser → core | `txn`, `slot`, `ok: bool` | `reason` | | 払出し結果（通過センサで確認） |
 | `vm/catalog/products` | catalog → core, dialog, ui | `products: list` | `price_unit` | R | 商品一覧（slot, id, name, price, stock, available, image, description, keywords） |
 | `vm/catalog/cmd/set_stock` | 管理者 → catalog | `slot`, `stock` | | | 在庫の補充 |
+| `vm/catalog/cmd/upsert` | 管理者 → catalog | `product: {slot, name, price, …}` | | | 商品の登録・変更（既存スロットのみ。products.json に保存） |
 | `vm/core/state` | core → dialog, ui | `state`, `balance: int`, `selected: int\|null` | `person`, `unavailable`, `change_available` | R | 取引の状態 |
 | `vm/core/sold` | core → catalog | `txn`, `slot`, `price` | | | 販売確定（在庫を減らす） |
 | `vm/core/cmd/reset` | 管理者 → core | `clear_balance: bool` | | | 異常状態の解除 |
+| `vm/core/stats` | core → ui(web) | `sales_count`, `sales_total`, `by_slot`, `recent` | | R | 売上の集計（管理画面用） |
 | `vm/voice/cmd/say` | core, dialog → voice | `text` | | | 発話 |
 | `vm/voice/heard` | voice → dialog | `text` | | | お客様の発話（音声認識結果） |
 | `vm/dialog/intent` | dialog → core | `intent: "select"` | `slot` | | 商品選択の **提案**（払出しは起こせない） |
+
+「管理者」は管理画面（`/admin`、Basic 認証）。管理画面はこれらの命令メッセージを送るだけで、他モジュールのファイルや DB を直接書き換えない。
+商品画像だけは管理画面が `images_dir` に保存し、ファイル名を `upsert` で渡す（画像本体はバスに流さない）。
 
 ## 権限の流れ
 

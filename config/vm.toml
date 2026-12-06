@@ -36,3 +36,25 @@ ejector_channels = { "100" = 3 }
 ejector_push_angle = 90
 ejector_rest_angle = 0
 camera_index = 0
+
+[web]                        # タブレット表示・管理画面
+host = "0.0.0.0"
+port = 8080
+images_dir = "config/images" # 商品画像の置き場（管理画面からのアップロードもここ）
+coin_note = "100円玉だけ使えます"
+# 管理画面のパスワードは .env の VM_ADMIN_PASSWORD（未設定なら管理画面は無効）
+
+[dialog]                     # チャットボット
+engine = "claude"            # "claude" | "rule"（キーワード応答・オフライン）
+model = "claude-opus-5-5"    # 応答速度・費用を優先するなら "claude-haiku-5-5"
+effort = "low"               # 音声応答の速さ優先
+timeout_s = 10.0
+max_history_turns = 6
+# 認証は .env の ANTHROPIC_API_KEY（または ant auth login）
+
+[stt]                        # 音声認識（クラウド）
+engine = "whisper_api"       # "whisper_api"（/v1/audio/transcriptions 互換）| "none"
+base_url = "https://api.openai.com/v1"  # 事業者は要判断（docs/decisions.md D14）。ローカル whisper.cpp サーバも可
+model = "whisper-1"
+api_key_env = "STT_API_KEY"  # .env に設定。未設定なら音声入力は無効
+device = "default"           # 録音デバイス（arecord -L で確認。例: "plughw:CARD=Camera,DEV=0"）

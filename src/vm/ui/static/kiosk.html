@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="/manifest.webmanifest">
+<title>AI自動販売機</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #0f172a; --muted: #64748b; --line: #e2e8f0;
+    --accent: #2563eb; --accent-soft: #dbeafe; --ok: #15803d; --ok-soft: #dcfce7; --warn: #b45309; --warn-soft: #fef3c7;
+    --bad: #b91c1c; --bad-soft: #fee2e2; --radius: 20px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+    font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
+  body { display: grid; grid-template-rows: auto 1fr auto auto; gap: 16px; padding: 20px 24px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .brand { font-size: 22px; font-weight: 700; letter-spacing: .04em; }
+  .status { font-size: 22px; font-weight: 700; padding: 10px 20px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+  .status.error { background: var(--bad-soft); color: var(--bad); }
+  .status.busy { background: var(--warn-soft); color: var(--warn); }
+  main { display: grid; grid-template-columns: 1fr 300px; gap: 20px; min-height: 0; }
+  .products { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; align-content: start; }
+  .card { position: relative; background: var(--panel); border: 3px solid var(--line); border-radius: var(--radius);
+    padding: 14px 14px 16px; display: grid; gap: 8px; transition: border-color .2s, transform .2s; }
+  .card img { width: 100%; aspect-ratio: 1; object-fit: contain; border-radius: 14px; background: #f1f5f9; }
+  .card .slot { position: absolute; top: 10px; left: 10px; width: 44px; height: 44px; border-radius: 50%;
+    background: var(--ink); color: #fff; display: grid; place-items: center; font-size: 24px; font-weight: 700; }
+  .card .name { font-size: 24px; font-weight: 700; }
+  .card .price { font-size: 30px; font-weight: 800; }
+  .card .price small { font-size: 15px; font-weight: 500; color: var(--muted); margin-left: 4px; }
+  .card .note { min-height: 30px; font-size: 18px; font-weight: 700; border-radius: 10px; padding: 4px 10px; justify-self: start; }
+  .card.ready { border-color: var(--ok); transform: translateY(-2px); }
+  .card.ready .note { background: var(--ok-soft); color: var(--ok); }
+  .card.selected { border-color: var(--accent); }
+  .card.selected .note { background: var(--accent-soft); color: var(--accent); }
+  .card.soldout { opacity: .5; }
+  .card.soldout .note { background: var(--bad-soft); color: var(--bad); }
+  aside { display: grid; grid-template-rows: auto auto 1fr; gap: 16px; min-height: 0; }
+  .box { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
+  .label { font-size: 16px; color: var(--muted); font-weight: 600; }
+  .balance { font-size: 64px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .balance small { font-size: 26px; margin-left: 4px; }
+  .coin { font-size: 17px; color: var(--muted); margin-top: 6px; }
+  .warn { background: var(--warn-soft); color: var(--warn); font-weight: 700; font-size: 18px; border: none; }
+  .subtitle { font-size: 24px; line-height: 1.5; font-weight: 600; overflow: hidden; }
+  .subtitle .label { display: block; margin-bottom: 6px; }
+  .howto { display: flex; gap: 12px; justify-content: center; font-size: 19px; font-weight: 600; color: var(--muted); }
+  .howto b { color: var(--ink); }
+  footer { font-size: 14px; color: var(--muted); text-align: center; line-height: 1.6; }
+  .idle main { opacity: .85; }
+  .hidden { display: none !important; }
+  .offline { position: fixed; inset: auto 16px 16px auto; background: var(--bad); color: #fff; padding: 8px 14px; border-radius: 10px; font-weight: 700; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } aside { grid-template-rows: auto; } }
+</style>
+</head>
+<body class="idle">
+  <header>
+    <div class="brand">AI自動販売機</div>
+    <div id="status" class="status">近づくとご案内します</div>
+  </header>
+
+  <main>
+    <section id="products" class="products" aria-label="商品"></section>
+    <aside>
+      <div class="box">
+        <div class="label">投入金額</div>
+        <div class="balance"><span id="balance">0</span><small>円</small></div>
+        <div class="coin" id="coin-note"></div>
+      </div>
+      <div id="change-warn" class="box warn hidden">つり銭切れ：ちょうどの金額でお願いします</div>
+      <div class="box subtitle" aria-live="polite">
+        <span class="label">🔊 ご案内</span>
+        <span id="subtitle">商品のことは、声で聞いてください。</span>
+      </div>
+    </aside>
+  </main>
+
+  <div class="howto">① <b>お金を入れる</b> → ② <b>商品のボタンを押す</b> → ③ <b>取出口から受け取る</b>　／　返金は<b>返却ボタン</b></div>
+
+  <footer>
+    📷 カメラ作動中：お客様が近づいたことを検知するためだけに使い、映像は保存しません。
+    🎤 接客中のみ音声を聞き取り、認識と応答のため外部（海外を含む）のクラウドサービスに送信します。本機には保存しません。
+    🤖 AIがご案内します。価格はすべて税込です。
+  </footer>
+  <div id="offline" class="offline hidden">接続が切れています…</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const STATUS = {
+  idle: ["近づくとご案内します", ""],
+  session: ["いらっしゃいませ", ""],
+  dispensing: ["商品をお出ししています…", "busy"],
+  paying_out: ["お金をお返ししています…", "busy"],
+  error: ["調整中です。係員をお呼びください", "error"],
+};
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;  // 管理者入力を HTML として扱わない
+  return e;
+}
+
+function render(s) {
+  const st = s.state;
+  document.body.classList.toggle("idle", st.state === "idle");
+  const [label, cls] = STATUS[st.state] || STATUS.session;
+  const status = $("status");
+  status.textContent = st.state === "session" && st.balance > 0 ? "商品をお選びください" : label;
+  status.className = "status " + cls;
+  $("balance").textContent = st.balance.toLocaleString("ja-JP");
+  $("coin-note").textContent = s.coin_note || "";
+  $("change-warn").classList.toggle("hidden", st.change_available !== false);
+  if (s.subtitle) $("subtitle").textContent = s.subtitle;
+
+  const box = $("products");
+  box.replaceChildren();
+  for (const p of s.products) {
+    const soldout = !p.available || (st.unavailable || []).includes(p.slot);
+    const card = el("article", "card");
+    const img = el("img");
+    img.alt = p.name;
+    if (p.image) img.src = "/images/" + encodeURIComponent(p.image);
+    card.append(el("div", "slot", String(p.slot)), img, el("div", "name", p.name));
+    const price = el("div", "price", p.price.toLocaleString("ja-JP") + "円");
+    price.append(el("small", "", "税込"));
+    card.append(price);
+    let note = "";
+    if (soldout) { card.classList.add("soldout"); note = "売り切れ"; }
+    else if (st.balance >= p.price && st.state === "session") { card.classList.add("ready"); note = `ボタン ${p.slot} を押してください`; }
+    else if (st.selected === p.slot) { card.classList.add("selected"); note = `あと ${(p.price - st.balance).toLocaleString("ja-JP")}円`; }
+    card.append(el("div", "note", note));
+    box.append(card);
+  }
+}
+
+function connect() {
+  const es = new EventSource("/api/events");
+  es.onmessage = (ev) => { $("offline").classList.add("hidden"); render(JSON.parse(ev.data)); };
+  es.onerror = () => { $("offline").classList.remove("hidden"); };  // EventSource が自動で再接続する
+}
+fetch("/api/state").then((r) => r.json()).then(render).catch(() => {});
+connect();
+
+// タブレットでは画面をタップすると全画面表示にする
+document.addEventListener("click", () => {
+  if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+    document.documentElement.requestFullscreen().catch(() => {});
+  }
+});
+</script>
+</body>
+</html>

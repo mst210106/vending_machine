@@ -85,7 +85,7 @@ def build_app(
     v = cfg.get("vision", {})
     vision = VisionService(loop, bus, hw.presence, v.get("interval_s", 0.5), v.get("enter_frames", 2), v.get("leave_s", 5.0))
     voice = VoiceService(bus, tts)
-    dialog = DialogService(bus, responder or RuleBasedResponder(), fallback=RuleBasedResponder())
+    dialog = DialogService(loop, bus, responder or RuleBasedResponder(), fallback=RuleBasedResponder())
     return App(loop, bus, core, cash, catalog, dispenser, buttons, vision, voice, dialog, store)
 
 

@@ -58,6 +58,7 @@ class CoreService:
         bus.subscribe(T.CASH_PAYOUT_DONE, self._on_payout_done)
         bus.subscribe(T.CORE_RESET, self._on_reset)
         self._publish()
+        self._publish_stats()
 
     # ================================================================
     # 復元・永続化・配信
@@ -95,6 +96,9 @@ class CoreService:
             "change_available": any(v > 0 for v in self.cash_inventory.values()),
         }, retain=True)
         self._update_acceptance()
+
+    def _publish_stats(self) -> None:
+        self._bus.publish(T.CORE_STATS, self._store.stats(), retain=True)
 
     def _set_state(self, state: str) -> None:
         if state != self.state:
@@ -243,6 +247,7 @@ class CoreService:
             self.balance -= txn["price"]  # 代金は「払出しを確認してから」差し引く
             self._store.record_sale(txn["id"], txn["slot"], txn["price"])
             self._bus.publish(T.SOLD, {"txn": txn["id"], "slot": txn["slot"], "price": txn["price"]})
+            self._publish_stats()
             self.selected = None
             if self.balance > 0:
                 self._start_payout(self.balance, "change")

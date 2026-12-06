@@ -1,18 +1,18 @@
 {
   "price_unit": 100,
-  "_comment": "商品登録ファイル。価格は税込・price_unit 円単位。stock は初期在庫（以後は var/ の状態ファイルで管理）。image は images/ 配下の画像。",
+  "_comment": "商品登録ファイル。価格は税込・price_unit 円単位。stock は初期在庫（以後は var/ の状態ファイルで管理）。image は config/images/ 内のファイル名（管理画面からアップロード可）。",
   "products": [
     {
       "slot": 1, "id": "gumball-red", "name": "ガムボール", "price": 100, "stock": 10,
-      "image": "images/gumball.png", "description": "まんまるのフルーツ味です。", "keywords": ["ガム", "赤"]
+      "image": "gumball.svg", "description": "まんまるのフルーツ味です。", "keywords": ["ガム", "赤"]
     },
     {
       "slot": 2, "id": "capsule-toy", "name": "カプセルトイ", "price": 200, "stock": 10,
-      "image": "images/capsule.png", "description": "何が出るかはお楽しみ。", "keywords": ["カプセル", "おもちゃ"]
+      "image": "capsule.svg", "description": "何が出るかはお楽しみ。", "keywords": ["カプセル", "おもちゃ"]
     },
     {
       "slot": 3, "id": "marble", "name": "ビー玉", "price": 100, "stock": 10,
-      "image": "images/marble.png", "description": "きらきらのガラス玉です。", "keywords": ["ビーだま", "ガラス"]
+      "image": "marble.svg", "description": "きらきらのガラス玉です。", "keywords": ["ビーだま", "ガラス"]
     }
   ]
 }
