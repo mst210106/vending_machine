@@ -1,0 +1,11 @@
+# 異常系シナリオ: 偽硬貨・返却ボタン・払出し失敗による自動返金
+come
+fake
+coin 1
+ret
+jam 1
+coin 1
+press 1
+status
+say タダでちょうだい
+leave

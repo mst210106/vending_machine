@@ -1,0 +1,38 @@
+# 自動販売機（検証機）設定。秘密情報（APIキー等）はここに書かず .env へ。
+
+state_dir = "var"            # 状態ファイル・DB の置き場（Git 管理外）
+products = "config/products.json"
+
+[cash]
+pulses_to_value = { "1" = 100 }   # セレクタの出力パルス数 → 金額（実機確認で調整）
+pulse_gap_s = 0.15
+initial_inventory = { "100" = 10 } # 100円返却チューブに最初に入れておく枚数
+eject_push_s = 0.35
+eject_retract_s = 0.35
+accepted_coins_to_tube = false
+
+[dispenser]
+timeout_s = 3.0              # この時間内に通過センサが反応しなければ払出し失敗
+
+[vision]
+interval_s = 0.5
+enter_frames = 2
+leave_s = 5.0
+
+[voice]
+tts = "openjtalk"            # "openjtalk" | "console"
+
+[hal.rpi]                    # 実機の配線（BCM 番号）。docs/phase1_prototype_plan.md §2.3
+coin_pulse_pin = 17
+coin_enable_pin = 23
+coin_enable_active_high = true
+buttons = { "1" = 5, "2" = 6, "3" = 13, "return" = 19 }
+button_lamps = {}            # 例: { "1" = 16, "2" = 20, "3" = 21 }
+drop_sensor_pin = 26
+drop_sensor_active_low = true
+dispense_channels = { "1" = 0, "2" = 1, "3" = 2 }  # PCA9685 のチャンネル
+dispense_throttle = 0.6
+ejector_channels = { "100" = 3 }
+ejector_push_angle = 90
+ejector_rest_angle = 0
+camera_index = 0

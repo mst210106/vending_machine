@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vm"
+version = "0.1.0"
+description = "AI対話型・小型自動販売機（検証機）"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+rpi = [
+    "gpiozero",
+    "adafruit-circuitpython-pca9685",
+    "adafruit-circuitpython-motor",
+    "opencv-python-headless",
+]
+mqtt = ["paho-mqtt>=2"]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
