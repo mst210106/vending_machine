@@ -27,7 +27,9 @@
     <button class="sel" data-a="press" data-b="3">ボタン 3</button>
     <button class="ret" data-a="press" data-b="return">返却ボタン</button>
     <button data-a="jam" data-b="1">スロット1を詰まらせる</button>
+    <button data-a="unjam">詰まり解除（販売再開）</button>
   </div>
+  <p id="msg" role="status">操作するとここに結果が出ます</p>
   <form class="row" id="say">
     <input id="text" placeholder="お客様の発話（例: おすすめは？）">
     <button>🎤 話す</button>
@@ -35,14 +37,21 @@
   <iframe src="/" title="表示画面"></iframe>
 <script>
 "use strict";
-const send = (action, body = {}) => fetch("/api/dev/" + action, {
+const NOTE = {
+  jam: "スロット1を詰まらせました。100円を入れてボタン1を押すと、払出し失敗→返金になります（約3秒）",
+  unjam: "詰まりを解除し、停止中のスロットを販売再開しました",
+};
+const msg = document.getElementById("msg");
+const send = (action, body = {}, label = "") => fetch("/api/dev/" + action, {
   method: "POST", headers: { "X-VM-Admin": "1", "Content-Type": "application/json" }, body: JSON.stringify(body),
-});
-document.querySelectorAll("button[data-a]").forEach((b) => b.addEventListener("click", () => send(b.dataset.a, { button: b.dataset.b })));
+}).then((r) => {
+  msg.textContent = r.ok ? "✅ " + (NOTE[action] || label + " を送りました") : "⚠️ 失敗しました（HTTP " + r.status + "）";
+}).catch(() => { msg.textContent = "⚠️ 本体に接続できません。PowerShell 側が止まっていないか確認してください"; });
+document.querySelectorAll("button[data-a]").forEach((b) => b.addEventListener("click", () => send(b.dataset.a, { button: b.dataset.b }, b.textContent.trim())));
 document.getElementById("say").addEventListener("submit", (e) => {
   e.preventDefault();
   const t = document.getElementById("text");
-  if (t.value.trim()) send("say", { text: t.value.trim() });
+  if (t.value.trim()) send("say", { text: t.value.trim() }, "発話");
   t.value = "";
 });
 </script>

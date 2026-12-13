@@ -166,3 +166,20 @@ def test_make_recognizer_selects_engine(monkeypatch):
 def test_catalog_phrases():
     prods = [{"name": "ガムボール", "keywords": ["ガム", "赤"]}, {"name": "ビー玉", "keywords": ["ガム"]}]
     assert catalog_phrases(prods) == ["ガムボール", "ガム", "赤", "ビー玉"]
+
+
+def test_dev_unjam_clears_jam_and_resets_core():
+    from types import SimpleNamespace
+
+    from vm.bus import topics as T
+    from vm.main import mock_dev_control
+
+    sent = []
+    mock = SimpleNamespace(dispenser=SimpleNamespace(jammed=set()))
+    app = SimpleNamespace(bus=SimpleNamespace(publish=lambda t, p: sent.append((t, p))))
+    control = mock_dev_control(mock, app)
+    control("jam", {"button": "1"})
+    assert mock.dispenser.jammed == {1}
+    control("unjam", {})
+    assert mock.dispenser.jammed == set()
+    assert sent == [(T.CORE_RESET, {"clear_balance": False})]

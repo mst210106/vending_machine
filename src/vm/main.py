@@ -11,10 +11,12 @@ import logging
 import os
 import shutil
 import signal
+import threading
 from typing import Any
 
 from .app import Hardware, build_app
 from .bus import InMemoryBus
+from .bus import topics as T
 from .config import int_keys, load_config, load_dotenv
 from .dialog.responders import Responder, RuleBasedResponder
 from .runtime import EventLoop
@@ -118,6 +120,31 @@ def start_mic(cfg: dict, loop: EventLoop, app: Any) -> Any:
     return mic
 
 
+def install_stop_handlers(loop: EventLoop, grace_s: float = 5.0) -> None:
+    """Ctrl+C／SIGTERM で停止する。止まらなければ grace_s 秒後、または2回目の Ctrl+C で強制終了.
+
+    Windows では Ctrl+Break（SIGBREAK）は既定動作のままにして、いつでも即時終了できるようにする。
+    """
+    count = [0]
+
+    def force_exit() -> None:
+        log.warning("停止に時間がかかっているため、強制終了します")
+        os._exit(1)
+
+    def handler(signum: int, frame: Any) -> None:
+        count[0] += 1
+        if count[0] > 1:
+            os._exit(130)
+        log.info("停止しています…（止まらなければもう一度 Ctrl+C で強制終了）")
+        loop.stop()
+        t = threading.Timer(grace_s, force_exit)
+        t.daemon = True
+        t.start()
+
+    signal.signal(signal.SIGINT, handler)
+    signal.signal(signal.SIGTERM, handler)
+
+
 def mock_dev_control(mock: Any, app: Any):
     def control(action: str, data: dict) -> None:
         button = str(data.get("button") or "")
@@ -133,6 +160,10 @@ def mock_dev_control(mock: Any, app: Any):
             mock.buttons.press(button)
         elif action == "jam" and button.isdigit():
             mock.dispenser.jammed.add(int(button))
+        elif action == "unjam":
+            # 詰まりを取り除き、管理画面の「異常解除」と同じ指令で販売停止を解く（残高はそのまま）
+            mock.dispenser.jammed.clear()
+            app.bus.publish(T.CORE_RESET, {"clear_balance": False})
         elif action == "say":
             app.voice.heard(str(data.get("text", ""))[:200])
 
@@ -179,9 +210,8 @@ def main() -> None:
     if mock:
         log.info("モックで起動しました。ブラウザで http://localhost:%d/dev を開いて操作できます", web.port)
 
-    signal.signal(signal.SIGINT, lambda *_: loop.stop())
-    signal.signal(signal.SIGTERM, lambda *_: loop.stop())
-    log.info("起動しました。Ctrl+C で停止します。")
+    install_stop_handlers(loop)
+    log.info("起動しました。Ctrl+C で停止します（Windows で止まらないときは Ctrl+Break）。")
     try:
         loop.run_forever()
     finally:
@@ -189,6 +219,7 @@ def main() -> None:
             mic.stop()
         web.stop()
         app.close()
+        log.info("停止しました")
 
 
 if __name__ == "__main__":
